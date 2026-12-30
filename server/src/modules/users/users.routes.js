@@ -1,56 +1,27 @@
 import { Router } from 'express';
+import bcrypt from 'bcryptjs';
 import { z } from 'zod';
-import { authenticate, authorize } from '../../middleware/auth.js';
-import { validate } from '../../middleware/validate.js';
-import { asyncHandler } from '../../utils/asyncHandler.js';
 import { ROLES } from '../../config/constants.js';
+import { authenticate, authorize } from '../../middleware/auth.js';
 import { User } from '../../models/User.js';
-import { createStaffUser } from '../auth/auth.service.js';
-import { recordAudit } from '../audit/audit.service.js';
+import { handle } from '../../utils/http.js';
 
 const router = Router();
+router.use(authenticate, authorize(ROLES.ADMIN));
 
-const listSchema = z.object({
-  role: z.enum([ROLES.ANALYST, ROLES.OFFICER, ROLES.ADMIN]).optional(),
+const schema = z.object({
+  name: z.string().min(2),
+  email: z.string().email(),
+  password: z.string().min(8),
+  role: z.enum(Object.values(ROLES)),
 });
 
-const createSchema = z.object({
-  name: z.string().trim().min(2).max(80),
-  email: z.string().trim().email(),
-  password: z.string().min(8).max(72),
-  role: z.enum([ROLES.ANALYST, ROLES.OFFICER, ROLES.ADMIN]),
-});
+router.get('/', handle(async (req, res) => res.json(await User.find())));
 
-router.get(
-  '/',
-  authenticate,
-  authorize(ROLES.OFFICER, ROLES.ADMIN),
-  validate(listSchema, 'query'),
-  asyncHandler(async (req, res) => {
-    const filter = req.query.role
-      ? { role: req.query.role }
-      : { role: { $in: [ROLES.ANALYST, ROLES.OFFICER, ROLES.ADMIN] } };
-    const users = await User.find(filter).select('name email role active').sort({ name: 1 }).lean();
-    res.json(users);
-  })
-);
-
-router.post(
-  '/',
-  authenticate,
-  authorize(ROLES.ADMIN),
-  validate(createSchema),
-  asyncHandler(async (req, res) => {
-    const user = await createStaffUser(req.body);
-    await recordAudit({
-      actor: req.user.id,
-      action: 'USER_CREATED',
-      entity: 'User',
-      entityId: user.id,
-      after: { email: user.email, role: user.role },
-    });
-    res.status(201).json(user);
-  })
-);
+router.post('/', handle(async (req, res) => {
+  const { password, ...data } = schema.parse(req.body);
+  const user = await User.create({ ...data, passwordHash: await bcrypt.hash(password, 10) });
+  res.status(201).json({ id: user.id, email: user.email, role: user.role });
+}));
 
 export default router;

@@ -18,7 +18,6 @@ const alertSchema = new mongoose.Schema(
     assignedTo: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
     case: { type: mongoose.Schema.Types.ObjectId, ref: 'Case', default: null },
     dismissReason: String,
-    slaDueAt: { type: Date, required: true },
   },
   { timestamps: true }
 );

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { api, describeError } from '../api.js';
 import Notice from '../components/Notice.jsx';
 
@@ -43,10 +43,9 @@ export default function Dashboard() {
 
       <section className="stats">
         <div className="stat"><span>{openAlerts}</span>Open alerts</div>
-        <div className={data.slaBreached ? 'stat warn' : 'stat'}><span>{data.slaBreached}</span>Past their deadline</div>
         <div className="stat"><span>{activeCases}</span>Active cases</div>
-        <div className="stat"><span>{data.strFiled}</span>Reports filed</div>
-        <div className="stat"><span>{data.applicationsByState.MANUAL_REVIEW || 0}</span>Awaiting KYC review</div>
+        <div className="stat"><span>{data.casesByStatus.REPORT_FILED || 0}</span>Reports filed</div>
+        <div className="stat"><span>{data.pendingCustomers}</span>Awaiting KYC review</div>
       </section>
 
       <section className="grid two">
@@ -85,27 +84,14 @@ export default function Dashboard() {
         </div>
 
         <div className="panel">
-          <h3>Alerts raised, last 14 days</h3>
+          <h3>Investigation decisions</h3>
           <ResponsiveContainer width="100%" height={220}>
-            <LineChart data={data.alertTrend}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} />
-              <XAxis dataKey="day" tickFormatter={(d) => d.slice(5)} />
-              <YAxis allowDecimals={false} />
-              <Tooltip />
-              <Line type="monotone" dataKey="count" stroke="#1f4e5f" strokeWidth={2} dot={false} />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
-
-        <div className="panel">
-          <h3>Age of active cases</h3>
-          <ResponsiveContainer width="100%" height={220}>
-            <BarChart data={Object.entries(data.caseAging).map(([name, value]) => ({ name, value }))}>
+            <BarChart data={toRows(data.casesByStatus, ['OPEN', 'INVESTIGATING', 'ESCALATED', 'CLOSED', 'REPORT_FILED'])}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} />
               <XAxis dataKey="name" />
               <YAxis allowDecimals={false} />
               <Tooltip />
-              <Bar dataKey="value" fill="#1f4e5f" radius={[3, 3, 0, 0]} />
+              <Bar dataKey="value" fill="#1f4e5f" />
             </BarChart>
           </ResponsiveContainer>
         </div>

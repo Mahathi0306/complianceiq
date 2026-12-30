@@ -12,8 +12,7 @@ export const RISK_CONFIG = Object.freeze({
     volumeStrong: 20,
     volumeModerate: 10,
     screeningStrong: 40,
-    screeningLikely: 20,
-    screeningPossible: 10,
+    screeningPossible: 20,
   },
   thresholds: { medium: 35, high: 65 },
 });
@@ -54,12 +53,10 @@ export function computeRisk(customer, { screeningScore = 0, config = RISK_CONFIG
     add('VOLUME_MISMATCH', points.volumeModerate, `Expected yearly turnover is ${ratio.toFixed(1)}x declared income`);
   }
 
-  if (screeningScore >= 0.92) {
+  if (screeningScore >= 0.85) {
     add('WATCHLIST', points.screeningStrong, `Name matches a watchlist entry at ${Math.round(screeningScore * 100)}%`);
-  } else if (screeningScore >= 0.85) {
-    add('WATCHLIST', points.screeningLikely, `Name resembles a watchlist entry at ${Math.round(screeningScore * 100)}%`);
-  } else if (screeningScore >= 0.78) {
-    add('WATCHLIST', points.screeningPossible, `Name loosely resembles a watchlist entry at ${Math.round(screeningScore * 100)}%`);
+  } else if (screeningScore >= 0.75) {
+    add('WATCHLIST', points.screeningPossible, `Name resembles a watchlist entry at ${Math.round(screeningScore * 100)}%`);
   }
 
   const score = Math.min(100, breakdown.reduce((sum, item) => sum + item.points, 0));

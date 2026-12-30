@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { api, describeError } from '../api.js';
 import Badge from '../components/Badge.jsx';
 import Notice from '../components/Notice.jsx';
-import Pager from '../components/Pager.jsx';
+import { canInvestigate, useAuth } from '../auth.jsx';
 
 function summarise(alert) {
   const d = alert.details || {};
@@ -12,41 +12,28 @@ function summarise(alert) {
     case 'STRUCTURING': return `${d.count} deposits just under the limit in ${d.windowHours}h`;
     case 'VELOCITY': return `${d.count} transactions in ${d.windowSeconds}s`;
     case 'DORMANT': return `Active again after ${d.inactiveDays} idle days`;
-    case 'CIRCULAR': return `Loop of ${d.hops} transfers`;
     default: return '';
   }
 }
 
 export default function Alerts() {
+  const { user } = useAuth();
   const navigate = useNavigate();
   const [filters, setFilters] = useState({ status: 'OPEN', severity: '', assignedTo: '' });
-  const [query, setQuery] = useState('');
-  const [searchText, setSearchText] = useState('');
-  const [page, setPage] = useState(1);
-  const [result, setResult] = useState({ items: [], pages: 1 });
-  const [interpreted, setInterpreted] = useState(null);
+  const [items, setItems] = useState([]);
   const [selected, setSelected] = useState(new Set());
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
 
   const load = useCallback(async () => {
     try {
-      let data;
-      if (query) {
-        data = await api.get(`/alerts/search?q=${encodeURIComponent(query)}&page=${page}`);
-        setInterpreted(data.interpreted);
-      } else {
-        const params = new URLSearchParams({ page });
-        Object.entries(filters).forEach(([k, v]) => v && params.set(k, v));
-        data = await api.get(`/alerts?${params}`);
-        setInterpreted(null);
-      }
-      setResult(data);
+      const params = new URLSearchParams(Object.entries(filters).filter(([, value]) => value));
+      setItems(await api.get(`/alerts?${params}`));
       setError('');
     } catch (err) {
       setError(describeError(err));
     }
-  }, [filters, page, query]);
+  }, [filters]);
 
   useEffect(() => {
     load();
@@ -93,54 +80,18 @@ export default function Alerts() {
         <p className="muted">Highest severity first, oldest first within each level</p>
       </header>
 
-      <form
-        className="toolbar"
-        onSubmit={(event) => {
-          event.preventDefault();
-          setPage(1);
-          setQuery(searchText.trim());
-        }}
-      >
-        <input
-          className="wide"
-          placeholder="Search in plain words, for example critical circular alerts from the last week"
-          value={searchText}
-          onChange={(event) => setSearchText(event.target.value)}
-        />
-        <button>Search</button>
-        {query && (
-          <button type="button" onClick={() => { setQuery(''); setSearchText(''); setPage(1); }}>Clear</button>
-        )}
-      </form>
-
-      {!query && (
-        <div className="toolbar">
-          <select value={filters.status} onChange={(e) => { setPage(1); setFilters({ ...filters, status: e.target.value }); }}>
-            <option value="">Any status</option>
-            <option value="OPEN">Open</option>
-            <option value="IN_CASE">In a case</option>
-            <option value="DISMISSED">Dismissed</option>
+      <div className="toolbar">
+        {[
+          ['status', 'Any status', ['OPEN', 'IN_CASE', 'DISMISSED']],
+          ['severity', 'Any severity', ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW']],
+          ['assignedTo', 'Anyone', ['me']],
+        ].map(([field, any, options]) => (
+          <select key={field} value={filters[field]} onChange={(e) => setFilters({ ...filters, [field]: e.target.value })}>
+            <option value="">{any}</option>
+            {options.map((option) => <option key={option} value={option}>{option.replace('_', ' ').toLowerCase()}</option>)}
           </select>
-          <select value={filters.severity} onChange={(e) => { setPage(1); setFilters({ ...filters, severity: e.target.value }); }}>
-            <option value="">Any severity</option>
-            <option value="CRITICAL">Critical</option>
-            <option value="HIGH">High</option>
-            <option value="MEDIUM">Medium</option>
-            <option value="LOW">Low</option>
-          </select>
-          <select value={filters.assignedTo} onChange={(e) => { setPage(1); setFilters({ ...filters, assignedTo: e.target.value }); }}>
-            <option value="">Anyone</option>
-            <option value="me">Assigned to me</option>
-            <option value="none">Unassigned</option>
-          </select>
-        </div>
-      )}
-
-      {interpreted && (
-        <p className="muted">
-          Showing {Object.entries(interpreted).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join(', ') || 'all alerts'}
-        </p>
-      )}
+        ))}
+      </div>
 
       <Notice error={error} message={message} />
 
@@ -163,10 +114,10 @@ export default function Alerts() {
           </tr>
         </thead>
         <tbody>
-          {result.items.map((alert) => (
-            <tr key={alert._id} className={alert.slaBreached ? 'late' : ''}>
+          {items.map((alert) => (
+            <tr key={alert._id}>
               <td>
-                {alert.status === 'OPEN' && (
+                {alert.status === 'OPEN' && canInvestigate(user) && (
                   <input type="checkbox" checked={selected.has(alert._id)} onChange={() => toggle(alert._id)} />
                 )}
               </td>
@@ -174,10 +125,10 @@ export default function Alerts() {
               <td>{alert.ruleName}</td>
               <td>{summarise(alert)}</td>
               <td className="mono">{alert.accountId}</td>
-              <td>{new Date(alert.createdAt).toLocaleString()}{alert.slaBreached && <em> overdue</em>}</td>
+              <td>{new Date(alert.createdAt).toLocaleString()}</td>
               <td>{alert.assignedTo?.name || '-'}</td>
               <td className="actions">
-                {alert.status === 'OPEN' && (
+                {alert.status === 'OPEN' && canInvestigate(user) && (
                   <>
                     <button onClick={() => act(() => api.patch(`/alerts/${alert._id}/assign`, {}), 'Alert assigned to you')}>Take</button>
                     <button onClick={() => dismiss(alert._id)}>Dismiss</button>
@@ -187,12 +138,11 @@ export default function Alerts() {
               </td>
             </tr>
           ))}
-          {!result.items.length && (
+          {!items.length && (
             <tr><td colSpan="8" className="empty">No alerts match these filters.</td></tr>
           )}
         </tbody>
       </table>
-      <Pager page={result.page || 1} pages={result.pages} onChange={setPage} />
     </>
   );
 }
