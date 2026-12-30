@@ -1,4 +1,4 @@
-from typing import Any, Optional
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -12,49 +12,15 @@ class GeneratedResponse(BaseModel):
     model: str
 
 
-class ExplainRiskRequest(BaseModel):
-    customer: dict[str, Any]
-    score: int
-    level: str
-    breakdown: list[dict[str, Any]] = Field(default_factory=list)
+# The exact shape the language model must reply with
+class Summary(BaseModel):
+    overview: str = Field(min_length=10)
+    findings: list[str] = Field(min_length=1)
+    next_steps: list[str] = Field(min_length=1)
 
 
-class ExplainRiskResponse(BaseModel):
-    text: str
-
-
-class AskRequest(BaseModel):
-    question: str = Field(min_length=3, max_length=500)
-    context: Optional[dict[str, Any]] = None
-
-
-class Source(BaseModel):
-    title: str
-    snippet: str
-
-
-class AskResponse(BaseModel):
-    answer: str
-    sources: list[Source]
-
-
-class ExtractRequest(BaseModel):
-    kind: str
-    mimeType: str
-    imageBase64: str
-
-
-class ExtractResponse(BaseModel):
-    fields: dict[str, Any]
-    confidence: float
-
-
-class ParseQueryRequest(BaseModel):
-    query: str = Field(min_length=2, max_length=200)
-
-
-class ParseQueryResponse(BaseModel):
-    severity: Optional[str] = None
-    ruleType: Optional[str] = None
-    status: Optional[str] = None
-    days: Optional[int] = None
+class Report(BaseModel):
+    subject: str = Field(min_length=5)
+    grounds_for_suspicion: list[str] = Field(min_length=1)
+    transaction_overview: str = Field(min_length=10)
+    recommendation: str = Field(min_length=5)

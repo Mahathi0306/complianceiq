@@ -1,6 +1,6 @@
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
-import { HttpError } from '../utils/httpError.js';
+import { HttpError } from '../utils/http.js';
 
 export function authenticate(req, res, next) {
   const header = req.headers.authorization || '';
@@ -8,7 +8,7 @@ export function authenticate(req, res, next) {
   if (!token) throw new HttpError(401, 'Authentication required');
   try {
     const payload = jwt.verify(token, env.jwtSecret);
-    req.user = { id: payload.sub, role: payload.role, email: payload.email };
+    req.user = { id: payload.sub, role: payload.role };
     next();
   } catch {
     throw new HttpError(401, 'Invalid or expired token');

@@ -16,7 +16,6 @@ const riskFactorSchema = new mongoose.Schema(
 
 const customerSchema = new mongoose.Schema(
   {
-    user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', index: true },
     fullName: { type: String, required: true, trim: true },
     dob: { type: Date, required: true },
     pan: { type: String, required: true, uppercase: true, trim: true, unique: true },
@@ -35,7 +34,7 @@ const customerSchema = new mongoose.Schema(
     riskScore: Number,
     riskLevel: { type: String, enum: ['LOW', 'MEDIUM', 'HIGH'] },
     riskBreakdown: [riskFactorSchema],
-    riskExplanation: String,
+    reviewNote: String,
     screening: screeningSchema,
   },
   { timestamps: true }

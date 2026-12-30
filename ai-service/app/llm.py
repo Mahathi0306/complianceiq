@@ -1,10 +1,4 @@
-import json
-import logging
 import os
-import re
-from typing import Any, Optional
-
-logger = logging.getLogger("llm")
 
 DEFAULT_MODEL = "claude-sonnet-5-5"
 
@@ -23,7 +17,7 @@ class Llm:
     def enabled(self) -> bool:
         return self._client is not None
 
-    def complete(self, system: str, content: Any, max_tokens: int = 900) -> str:
+    def complete(self, system: str, content: str, max_tokens: int = 1200) -> str:
         message = self._client.messages.create(
             model=self.model,
             max_tokens=max_tokens,
@@ -32,13 +26,3 @@ class Llm:
         )
         return "".join(block.text for block in message.content if block.type == "text").strip()
 
-
-def parse_json_object(text: str) -> Optional[dict]:
-    match = re.search(r"\{.*\}", text, re.DOTALL)
-    if not match:
-        return None
-    try:
-        value = json.loads(match.group(0))
-    except json.JSONDecodeError:
-        return None
-    return value if isinstance(value, dict) else None

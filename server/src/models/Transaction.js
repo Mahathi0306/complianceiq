@@ -10,14 +10,11 @@ const transactionSchema = new mongoose.Schema(
     country: { type: String, uppercase: true },
     channel: { type: String, default: 'ONLINE' },
     occurredAt: { type: Date, required: true },
-    idempotencyKey: { type: String, required: true, unique: true },
-    status: { type: String, enum: ['PENDING', 'PROCESSED'], default: 'PENDING' },
     alertCount: { type: Number, default: 0 },
   },
   { timestamps: true }
 );
 
 transactionSchema.index({ accountId: 1, occurredAt: -1 });
-transactionSchema.index({ type: 1, occurredAt: -1, counterpartyAccountId: 1 });
 
 export const Transaction = mongoose.model('Transaction', transactionSchema);

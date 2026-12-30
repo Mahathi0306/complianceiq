@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 
-export const CASE_STATUSES = ['OPEN', 'INVESTIGATING', 'ESCALATED', 'CLOSED', 'STR_FILED'];
+export const CASE_STATUSES = ['OPEN', 'INVESTIGATING', 'ESCALATED', 'CLOSED', 'REPORT_FILED'];
 
 const noteSchema = new mongoose.Schema(
   {
@@ -33,7 +33,7 @@ const caseSchema = new mongoose.Schema(
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     notes: [noteSchema],
     summary: generatedSchema,
-    strDraft: generatedSchema,
+    report: generatedSchema,
     closedAt: Date,
   },
   { timestamps: true }

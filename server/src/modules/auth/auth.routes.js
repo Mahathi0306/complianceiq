@@ -1,68 +1,20 @@
 import { Router } from 'express';
-import { z } from 'zod';
-import { authenticate } from '../../middleware/auth.js';
-import { authLimiter } from '../../middleware/rateLimit.js';
-import { validate } from '../../middleware/validate.js';
-import { asyncHandler } from '../../utils/asyncHandler.js';
-import * as service from './auth.service.js';
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
+import { env } from '../../config/env.js';
+import { User } from '../../models/User.js';
+import { HttpError, handle } from '../../utils/http.js';
 
 const router = Router();
 
-const registerSchema = z.object({
-  name: z.string().trim().min(2).max(80),
-  email: z.string().trim().email(),
-  password: z.string().min(8).max(72),
-});
-
-const loginSchema = z.object({
-  email: z.string().trim().email(),
-  password: z.string().min(1),
-});
-
-const refreshSchema = z.object({ refreshToken: z.string().min(10) });
-
-router.post(
-  '/register',
-  authLimiter,
-  validate(registerSchema),
-  asyncHandler(async (req, res) => {
-    res.status(201).json(await service.registerCustomer(req.body));
-  })
-);
-
-router.post(
-  '/login',
-  authLimiter,
-  validate(loginSchema),
-  asyncHandler(async (req, res) => {
-    res.json(await service.login(req.body));
-  })
-);
-
-router.post(
-  '/refresh',
-  authLimiter,
-  validate(refreshSchema),
-  asyncHandler(async (req, res) => {
-    res.json(await service.refreshSession(req.body.refreshToken));
-  })
-);
-
-router.post(
-  '/logout',
-  authenticate,
-  asyncHandler(async (req, res) => {
-    await service.revokeSessions(req.user.id);
-    res.status(204).end();
-  })
-);
-
-router.get(
-  '/me',
-  authenticate,
-  asyncHandler(async (req, res) => {
-    res.json(await service.getProfile(req.user.id));
-  })
-);
+router.post('/login', handle(async (req, res) => {
+  const { email, password } = req.body;
+  const user = await User.findOne({ email: String(email).toLowerCase() }).select('+passwordHash');
+  if (!user || !(await bcrypt.compare(String(password), user.passwordHash))) {
+    throw new HttpError(401, 'Incorrect email or password');
+  }
+  const accessToken = jwt.sign({ role: user.role }, env.jwtSecret, { subject: user.id, expiresIn: '8h' });
+  res.json({ accessToken, user: { id: user.id, name: user.name, email: user.email, role: user.role } });
+}));
 
 export default router;

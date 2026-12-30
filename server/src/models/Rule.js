@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 
-export const RULE_TYPES = ['THRESHOLD', 'STRUCTURING', 'VELOCITY', 'DORMANT', 'CIRCULAR'];
+export const RULE_TYPES = ['THRESHOLD', 'STRUCTURING', 'VELOCITY', 'DORMANT'];
 
 const ruleSchema = new mongoose.Schema(
   {

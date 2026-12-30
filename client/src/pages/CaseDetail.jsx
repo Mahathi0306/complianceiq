@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { api, describeError } from '../api.js';
-import { isOfficer, useAuth } from '../auth.jsx';
+import { canInvestigate, isOfficer, useAuth } from '../auth.jsx';
 import Badge from '../components/Badge.jsx';
 import Notice from '../components/Notice.jsx';
 
@@ -11,14 +11,46 @@ const NEXT_STATUS = {
   ESCALATED: [['INVESTIGATING', 'Return to investigation'], ['CLOSED', 'Close case']],
 };
 
+// AI output stays a draft until an officer approves it
+function AiDocument({ kind, title, doc, user, closed, busy, run, caseId }) {
+  const [text, setText] = useState(doc?.text || '');
+  useEffect(() => setText(doc?.text || ''), [doc?.text]);
+  const path = `/cases/${caseId}/${kind}`;
+  const draft = doc?.status === 'DRAFT';
+
+  return (
+    <section className="panel">
+      <div className="panel-head">
+        <h3>{title} {doc && <Badge value={doc.status} />}</h3>
+        {!closed && doc?.status !== 'APPROVED' && canInvestigate(user) && (
+          <button disabled={Boolean(busy)} onClick={() => run(kind, () => api.post(path), 'Draft generated')}>
+            {busy === kind ? 'Generating' : doc ? 'Regenerate' : 'Generate'}
+          </button>
+        )}
+      </div>
+      {doc ? (
+        <>
+          <textarea rows="12" value={text} onChange={(e) => setText(e.target.value)} disabled={!draft || closed} />
+          <p className="muted small">By {doc.model}. {draft ? 'Not approved yet, do not use.' : 'Approved by an officer.'}</p>
+          {draft && !closed && (
+            <div className="row">
+              <button disabled={Boolean(busy) || text === doc.text} onClick={() => run('save', () => api.put(path, { text }), 'Draft saved')}>Save edits</button>
+              {isOfficer(user) && (
+                <button className="primary" disabled={Boolean(busy) || text !== doc.text} onClick={() => run('approve', () => api.post(`${path}/approve`), 'Approved')}>Approve</button>
+              )}
+            </div>
+          )}
+        </>
+      ) : <p className="muted">No draft yet.</p>}
+    </section>
+  );
+}
+
 export default function CaseDetail() {
   const { id } = useParams();
   const { user } = useAuth();
   const [item, setItem] = useState(null);
   const [note, setNote] = useState('');
-  const [strText, setStrText] = useState('');
-  const [question, setQuestion] = useState('');
-  const [answer, setAnswer] = useState(null);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -27,7 +59,6 @@ export default function CaseDetail() {
     try {
       const data = await api.get(`/cases/${id}`);
       setItem(data);
-      setStrText(data.strDraft?.text || '');
     } catch (err) {
       setError(describeError(err));
     }
@@ -52,23 +83,12 @@ export default function CaseDetail() {
     }
   }
 
-  async function ask(event) {
-    event.preventDefault();
-    setBusy('ask');
-    setError('');
-    try {
-      setAnswer(await api.post('/ai/ask', { question, caseId: id }));
-    } catch (err) {
-      setError(describeError(err));
-    } finally {
-      setBusy('');
-    }
-  }
-
   if (!item) return error ? <Notice error={error} /> : <p className="muted">Loading case</p>;
 
-  const closed = item.status === 'CLOSED' || item.status === 'STR_FILED';
-  const draft = item.strDraft;
+  const closed = item.status === 'CLOSED' || item.status === 'REPORT_FILED';
+  // Analysts investigate, reviewers make the closing decision
+  const actions = (NEXT_STATUS[item.status] || []).filter(([status]) =>
+    status === 'CLOSED' ? isOfficer(user) : canInvestigate(user));
 
   return (
     <>
@@ -85,7 +105,7 @@ export default function CaseDetail() {
             <>
               <p>{item.customer.occupation}, {item.customer.country}{item.customer.isPep ? ', politically exposed' : ''}</p>
               <p>Risk <Badge value={item.customer.riskLevel} /> score {item.customer.riskScore}</p>
-              {item.customer.riskExplanation && <p className="muted">{item.customer.riskExplanation}</p>}
+              <ul>{item.customer.riskBreakdown?.map((f) => <li key={f.factor}>{f.detail} (+{f.points})</li>)}</ul>
             </>
           ) : (
             <p className="muted">No customer record found for this account.</p>
@@ -94,7 +114,7 @@ export default function CaseDetail() {
         <div className="panel">
           <h3>Actions</h3>
           <div className="row">
-            {(NEXT_STATUS[item.status] || []).map(([status, label]) => (
+            {actions.map(([status, label]) => (
               <button key={status} disabled={Boolean(busy)} onClick={() => run(status, () => api.patch(`/cases/${id}/status`, { status }), 'Status updated')}>
                 {label}
               </button>
@@ -121,67 +141,9 @@ export default function CaseDetail() {
         </table>
       </section>
 
-      <section className="panel">
-        <div className="panel-head">
-          <h3>Investigation brief</h3>
-          <button disabled={Boolean(busy)} onClick={() => run('summary', () => api.post(`/cases/${id}/summary`), 'Brief generated')}>
-            {busy === 'summary' ? 'Generating' : item.summary ? 'Regenerate' : 'Generate brief'}
-          </button>
-        </div>
-        {item.summary ? (
-          <>
-            <p className="prose">{item.summary.text}</p>
-            <p className="muted small">Generated {new Date(item.summary.generatedAt).toLocaleString()} by {item.summary.model}. Check it against the alerts before relying on it.</p>
-          </>
-        ) : (
-          <p className="muted">Create a short brief from the alerts and recent activity.</p>
-        )}
-      </section>
-
-      <section className="panel">
-        <h3>Ask the policy assistant</h3>
-        <form className="toolbar" onSubmit={ask}>
-          <input className="wide" value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="What should I check when deposits cluster just under the limit?" minLength={5} required />
-          <button disabled={busy === 'ask'}>{busy === 'ask' ? 'Thinking' : 'Ask'}</button>
-        </form>
-        {answer && (
-          <>
-            <p className="prose">{answer.answer}</p>
-            <ul className="sources">
-              {answer.sources.map((source) => <li key={source.title}>{source.title}</li>)}
-            </ul>
-          </>
-        )}
-      </section>
-
-      <section className="panel">
-        <div className="panel-head">
-          <h3>Suspicious transaction report {draft && <Badge value={draft.status} />}</h3>
-          {draft?.status !== 'APPROVED' && !closed && (
-            <button disabled={Boolean(busy)} onClick={() => run('str', () => api.post(`/cases/${id}/str`), 'Draft generated')}>
-              {busy === 'str' ? 'Drafting' : draft ? 'Redraft' : 'Draft report'}
-            </button>
-          )}
-        </div>
-        {draft ? (
-          <>
-            <textarea rows="14" value={strText} onChange={(e) => setStrText(e.target.value)} disabled={draft.status === 'APPROVED'} />
-            {draft.status === 'DRAFT' && (
-              <div className="row">
-                <button disabled={Boolean(busy) || strText === draft.text} onClick={() => run('save', () => api.put(`/cases/${id}/str`, { text: strText }), 'Draft saved')}>Save edits</button>
-                {isOfficer(user) && (
-                  <button className="primary" disabled={Boolean(busy) || strText !== draft.text} onClick={() => run('approve', () => api.post(`/cases/${id}/str/approve`), 'Report approved and filed')}>
-                    Approve and file
-                  </button>
-                )}
-              </div>
-            )}
-            {draft.status === 'APPROVED' && <p className="muted small">Approved {new Date(draft.approvedAt).toLocaleString()}</p>}
-          </>
-        ) : (
-          <p className="muted">No draft yet. A compliance officer must approve any report before it is filed.</p>
-        )}
-      </section>
+      {[['summary', 'Case summary'], ['report', 'Investigation report']].map(([kind, title]) => (
+        <AiDocument key={kind} kind={kind} title={title} doc={item[kind]} user={user} closed={closed} busy={busy} run={run} caseId={id} />
+      ))}
 
       <section className="panel">
         <h3>Notes</h3>

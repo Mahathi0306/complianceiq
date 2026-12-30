@@ -1,16 +1,15 @@
 import { NavLink } from 'react-router-dom';
-import { isStaff, useAuth } from '../auth.jsx';
+import { useAuth } from '../auth.jsx';
 
-const staffLinks = [
+const links = [
   ['/dashboard', 'Overview'],
   ['/alerts', 'Alerts'],
   ['/cases', 'Cases'],
-  ['/applications', 'Applications'],
+  ['/customers', 'Customers'],
 ];
 
 export default function Layout({ children }) {
   const { user, logout } = useAuth();
-  const links = isStaff(user) ? staffLinks : [['/onboarding', 'My application']];
   return (
     <div className="shell">
       <aside className="sidebar">

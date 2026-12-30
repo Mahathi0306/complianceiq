@@ -14,22 +14,12 @@ export function AuthProvider({ children }) {
 
   const login = useCallback(async (email, password) => establish(await api.post('/auth/login', { email, password })), [establish]);
 
-  const register = useCallback(
-    async (name, email, password) => establish(await api.post('/auth/register', { name, email, password })),
-    [establish]
-  );
-
-  const logout = useCallback(async () => {
-    try {
-      await api.post('/auth/logout');
-    } catch {
-      saveSession(null);
-    }
+  const logout = useCallback(() => {
     saveSession(null);
     setUser(null);
   }, []);
 
-  const value = useMemo(() => ({ user, login, register, logout }), [user, login, register, logout]);
+  const value = useMemo(() => ({ user, login, logout }), [user, login, logout]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
@@ -37,5 +27,5 @@ export function useAuth() {
   return useContext(AuthContext);
 }
 
-export const isStaff = (user) => ['ANALYST', 'OFFICER', 'ADMIN'].includes(user?.role);
-export const isOfficer = (user) => ['OFFICER', 'ADMIN'].includes(user?.role);
+export const canInvestigate = (user) => ['ANALYST', 'ADMIN'].includes(user?.role);
+export const isOfficer = (user) => ['REVIEWER', 'ADMIN'].includes(user?.role);
